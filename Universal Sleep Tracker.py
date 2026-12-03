@@ -4,13 +4,16 @@ import sys
 import ctypes
 import pathlib
 import csv
+from matplotlib.backends.backend_qtagg import FigureCanvas
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
+from matplotlib.figure import Figure
 from pathlib import Path
 from io import StringIO
 from datetime import datetime, timezone, timedelta, date, time
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtWidgets import QApplication, QLabel, QWidget
 from datetime import datetime, UTC
-from PySide6.QtWidgets import QMainWindow, QPushButton, QInputDialog, QLineEdit, QGroupBox, QDateEdit, QDateTimeEdit, QCalendarWidget, QTextEdit
+from PySide6.QtWidgets import QMainWindow, QPushButton, QInputDialog, QLineEdit, QGroupBox, QDateEdit, QDateTimeEdit, QCalendarWidget, QTextEdit, QVBoxLayout
 from PySide6.QtCore import Qt, QDateTime, QDate, QTime, QTimeZone, QByteArray
 from PySide6.QtCore import (QCoreApplication, QDate, QDateTime, QLocale,
     QMetaObject, QObject, QPoint, QRect,
@@ -21,6 +24,20 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QPalette, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QApplication, QLabel, QMainWindow, QMenuBar,
     QPushButton, QSizePolicy, QStatusBar, QWidget, QTimeEdit, QSplashScreen)
+import sys
+import numpy as np
+from PySide6.QtWidgets import (
+    QApplication,
+    QMainWindow,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+from matplotlib.backends.backend_qtagg import (
+    FigureCanvasQTAgg as FigureCanvas,
+    NavigationToolbar2QT as NavigationToolbar,
+)
+from matplotlib.figure import Figure
 
 # File path and file data
 # The normal text file is simply to hold immediate data while the csv holds long term stuff
@@ -78,6 +95,8 @@ stats_window = ""
 log_window = ""
 override_window = ""
 recommendation_window = ""
+advanced_stats_window = ""
+graph_window = ""
 
 # Stores the images 
 splashDir = ""
@@ -443,8 +462,6 @@ class UI_MainWindow(QMainWindow):
         self.centralwidget = QWidget(MainWindow)
         self.centralwidget.setObjectName(u"centralwidget")
         self.title = QLabel(self.centralwidget)
-        #self.title.setFont(QFont('Arial', 3))
-        #self.title.setWordWrap(True)
         self.title.setObjectName(u"title")
         self.title.setGeometry(QRect(50, 50, 300, 30))
         self.logButton = QPushButton(self.centralwidget)
@@ -614,16 +631,26 @@ class Stats_Window(QMainWindow):
         self.statusbar = QStatusBar(MainWindow)
         self.statusbar.setObjectName(u"statusbar")
         MainWindow.setStatusBar(self.statusbar)
+        self.advancedStats = QPushButton(MainWindow)
+        self.advancedStats.setObjectName(u"advancedStats")
+        self.advancedStats.setGeometry(QRect(600, 500, 150, 30))
 
         self.retranslateUi(MainWindow)
 
         QMetaObject.connectSlotsByName(MainWindow)
         self.update_stats()
         self.exit.clicked.connect(self.back_to_main)
+        self.advancedStats.clicked.connect(self.adv_stats)
         
     def back_to_main(self):
-        global widget
+        global widget, graph_window
         widget.setCurrentIndex(0)  # Switch back to the main window
+        # if type(advanced_stats_window) == "str"
+
+    def adv_stats(self):
+        global widget, graph_window
+        widget.setCurrentIndex(5)
+        graph_window = Graph_Window() # Opens the advanced stats
 
     def retranslateUi(self, MainWindow):
         MainWindow.setWindowTitle(QCoreApplication.translate("MainWindow", u"MainWindow", None))
@@ -634,6 +661,7 @@ class Stats_Window(QMainWindow):
         self.sleepDuration.setText(QCoreApplication.translate("MainWindow", u"Stats", None))
         self.lastSlept.setText(QCoreApplication.translate("MainWindow", u"Stats", None))
         self.exit.setText(QCoreApplication.translate("MainWindow", u"Exit", None))
+        self.advancedStats.setText(QCoreApplication.translate("Dialog", u"Advanced Stats", None))
     # retranslateUi
 
 # Logs the sleep data, this is where the user will enter when they slept and when they woke up
@@ -1061,8 +1089,8 @@ class Recommendation_Window(QMainWindow):
 
         self.retranslateUi(MainWindow)
 
-        QMetaObject.connectSlotsByName(MainWindow)
-
+        QMetaObject.connectSlotsByName(MainWindow) 
+        
         self.returnHome.clicked.connect(self.back_to_main)
 
     # setupUi
@@ -1071,7 +1099,9 @@ class Recommendation_Window(QMainWindow):
         MainWindow.setWindowTitle(QCoreApplication.translate("MainWindow", u"MainWindow", None))
         self.title.setText(QCoreApplication.translate("MainWindow", u"Recommendations", None))
         self.returnHome.setText(QCoreApplication.translate("MainWindow", u"Return", None))
+        self.title.setText(QCoreApplication.translate("Dialog", u"Recommendations", None))
         self.recommendationLabel.setText("")
+
     # retranslateUi
 
     def showEvent(self, event):
@@ -1103,7 +1133,117 @@ class Recommendation_Window(QMainWindow):
     def back_to_main(self):
         global widget
         widget.setCurrentIndex(0)  # Switch back to the main window
+
+class MplCanvas(FigureCanvas):
+
+    def __init__(self, parent=None, width=5, height=4, dpi=100):
+        fig = Figure(figsize=(width, height), dpi=dpi)
+        self.axes = fig.add_subplot(111)
+        super().__init__(fig)
+
+class Graph_Window(QWidget):  
+    def __init__(self):
+        
+        super(Graph_Window, self).__init__()
+        self.setWindowTitle("Advanced Stats")
+        self.setGeometry(200, 200, 800, 600)
+        self.setupUi(self)
+
+    def setupUi(self, MainWindow):
+        if not MainWindow.objectName():
+            MainWindow.setObjectName(u"Dialog")
+
+        MainWindow.setMinimumSize(QSize(800, 600))
+        MainWindow.setMaximumSize(QSize(800, 600))
+
+        # 1. Create the Matplotlib Figure and Canvas
+        self.figure = Figure(figsize=(5, 4), dpi=100)
+        self.canvas = FigureCanvas(self.figure)
+        self.toolbar = NavigationToolbar(self.canvas, self)
+
+        # 2. Plot data on the axes
+        ax = self.figure.add_subplot(111)
+        ax.plot([1] ,[1], label="Sine Wave", color="#1f77b4")
+        ax.set_title("Sample Plot in Child Window")
+        ax.set_xlabel("X Axis")
+        ax.set_ylabel("Y Axis")
+        ax.grid(True)
+        ax.legend()
+
+        # 3. Add toolbar and canvas to the window layout
+        layout = QVBoxLayout()
+        layout.addWidget(self.toolbar)
+        layout.addWidget(self.canvas)
+        self.setLayout(layout)
+        self.retranslateUi(MainWindow)
+
+    # setupUi
     
+    def closeEvent(self, event):
+        global widget, graph_window
+        widget.setCurrentIndex(1)
+
+    def return_to_stats(self):
+        global widget
+        widget.setCurrentIndex(1)
+
+    def retranslateUi(self, MainWindow):
+        MainWindow.setWindowTitle(QCoreApplication.translate("Advanced Stats", u"Dialog", None))
+    # retranslateUi
+
+class Advanced_Stats(QMainWindow):
+    
+    def __init__(self):
+        
+        super(Advanced_Stats, self).__init__()
+        self.setWindowTitle("Advanced Stats")
+        self.setGeometry(200, 200, 800, 600)
+        self.setupUi(self)
+
+    def setupUi(self, MainWindow):
+        if not MainWindow.objectName():
+            MainWindow.setObjectName(u"Dialog")
+
+        MainWindow.setMinimumSize(QSize(800, 600))
+        MainWindow.setMaximumSize(QSize(800, 600))
+
+        MainWindow.resize(800, 600)
+        self.title = QLabel(MainWindow)
+        self.title.setObjectName(u"Advanced Stats")
+        self.title.setGeometry(QRect(60, 50, 300, 30))
+        font = QFont()
+        font.setPointSize(15)
+        self.title.setFont(font)
+        self.returnToStats = QPushButton(MainWindow)
+        self.returnToStats.setObjectName(u"returnToStats")
+        self.returnToStats.setGeometry(QRect(50, 500, 150, 30))
+
+        self.show()
+
+        self.retranslateUi(MainWindow)
+
+        QMetaObject.connectSlotsByName(MainWindow)
+        self.returnToStats.clicked.connect(self.return_to_stats)
+
+    # setupUi
+
+    def closeEvent(self, event):
+        global graph_window
+        self.super.closeEvent()
+        Exception(graph_window)
+        graph_window.close()
+
+    def return_to_stats(self):
+        global widget, graph_window
+        widget.setCurrentIndex(1)
+        graph_window.close()
+
+    def retranslateUi(self, MainWindow):
+        MainWindow.setWindowTitle(QCoreApplication.translate("Dialog", u"Dialog", None))
+        self.title.setText(QCoreApplication.translate("Dialog", u"Advanced Stats", None))
+        self.returnToStats.setText(QCoreApplication.translate("Dialog", u"Back to Stats", None))
+    # retranslateUi
+
 # Updates the current time
 def Update_Time():
 
@@ -1200,10 +1340,11 @@ override_window = Override_Window()
 widget.addWidget(override_window)
 recommendation_window = Recommendation_Window()
 widget.addWidget(recommendation_window)
+advanced_stats_window = Advanced_Stats()
+widget.addWidget(advanced_stats_window)
 app.setWindowIcon(QIcon(resource_path("Moon.ico")))
 
 widget.show()
-#app.setWindowIcon(QIcon(resource_path("Moon.ico")))
 
 splash.finish(widget)
 
