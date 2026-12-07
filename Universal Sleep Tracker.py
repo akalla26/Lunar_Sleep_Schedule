@@ -1,5 +1,7 @@
 # Importing the necessary modules
 import os
+import random
+from random import random
 import sys
 import ctypes
 import pathlib
@@ -96,7 +98,6 @@ log_window = ""
 override_window = ""
 recommendation_window = ""
 advanced_stats_window = ""
-graph_window = ""
 
 # Stores the images 
 splashDir = ""
@@ -643,14 +644,13 @@ class Stats_Window(QMainWindow):
         self.advancedStats.clicked.connect(self.adv_stats)
         
     def back_to_main(self):
-        global widget, graph_window
+        global widget
         widget.setCurrentIndex(0)  # Switch back to the main window
-        # if type(advanced_stats_window) == "str"
 
     def adv_stats(self):
-        global widget, graph_window
+        global widget, advanced_stats_window
         widget.setCurrentIndex(5)
-        graph_window = Graph_Window() # Opens the advanced stats
+        advanced_stats_window.graph_window.show()
 
     def retranslateUi(self, MainWindow):
         MainWindow.setWindowTitle(QCoreApplication.translate("MainWindow", u"MainWindow", None))
@@ -661,7 +661,7 @@ class Stats_Window(QMainWindow):
         self.sleepDuration.setText(QCoreApplication.translate("MainWindow", u"Stats", None))
         self.lastSlept.setText(QCoreApplication.translate("MainWindow", u"Stats", None))
         self.exit.setText(QCoreApplication.translate("MainWindow", u"Exit", None))
-        self.advancedStats.setText(QCoreApplication.translate("Dialog", u"Advanced Stats", None))
+        self.advancedStats.setText(QCoreApplication.translate("MainWindow", u"Advanced Stats", None))
     # retranslateUi
 
 # Logs the sleep data, this is where the user will enter when they slept and when they woke up
@@ -1141,7 +1141,8 @@ class MplCanvas(FigureCanvas):
         self.axes = fig.add_subplot(111)
         super().__init__(fig)
 
-class Graph_Window(QWidget):  
+class Graph_Window(QMainWindow):  
+
     def __init__(self):
         
         super(Graph_Window, self).__init__()
@@ -1156,36 +1157,29 @@ class Graph_Window(QWidget):
         MainWindow.setMinimumSize(QSize(800, 600))
         MainWindow.setMaximumSize(QSize(800, 600))
 
-        # 1. Create the Matplotlib Figure and Canvas
-        self.figure = Figure(figsize=(5, 4), dpi=100)
-        self.canvas = FigureCanvas(self.figure)
-        self.toolbar = NavigationToolbar(self.canvas, self)
-
-        # 2. Plot data on the axes
-        ax = self.figure.add_subplot(111)
-        ax.plot([1] ,[1], label="Sine Wave", color="#1f77b4")
-        ax.set_title("Sample Plot in Child Window")
-        ax.set_xlabel("X Axis")
-        ax.set_ylabel("Y Axis")
-        ax.grid(True)
-        ax.legend()
-
-        # 3. Add toolbar and canvas to the window layout
-        layout = QVBoxLayout()
-        layout.addWidget(self.toolbar)
-        layout.addWidget(self.canvas)
-        self.setLayout(layout)
-        self.retranslateUi(MainWindow)
+        # Create the maptlotlib FigureCanvas object,
+        # which defines a single set of axes as self.axes.
+        sc = MplCanvas(self, width=5, height=4, dpi=100)
+        sc.axes.plot([0,1,2,3,4], [10,1,20,3,40])
+        self.setCentralWidget(sc)
 
     # setupUi
     
     def closeEvent(self, event):
-        global widget, graph_window
+        global widget
         widget.setCurrentIndex(1)
 
     def return_to_stats(self):
         global widget
         widget.setCurrentIndex(1)
+        
+    def update_plot(self):
+        # Drop off the first y element, append a new one.
+        self.ydata = self.ydata[1:] + [random.randint(0, 10)]
+        self.canvas.axes.cla()  # Clear the canvas.
+        self.canvas.axes.plot(self.xdata, self.ydata, 'r')
+        # Trigger the canvas to update and redraw.
+        self.canvas.draw()
 
     def retranslateUi(self, MainWindow):
         MainWindow.setWindowTitle(QCoreApplication.translate("Advanced Stats", u"Dialog", None))
@@ -1203,45 +1197,122 @@ class Advanced_Stats(QMainWindow):
     def setupUi(self, MainWindow):
         if not MainWindow.objectName():
             MainWindow.setObjectName(u"Dialog")
-
-        MainWindow.setMinimumSize(QSize(800, 600))
-        MainWindow.setMaximumSize(QSize(800, 600))
-
         MainWindow.resize(800, 600)
         self.title = QLabel(MainWindow)
-        self.title.setObjectName(u"Advanced Stats")
+        self.title.setObjectName(u"title")
         self.title.setGeometry(QRect(60, 50, 300, 30))
         font = QFont()
         font.setPointSize(15)
         self.title.setFont(font)
         self.returnToStats = QPushButton(MainWindow)
         self.returnToStats.setObjectName(u"returnToStats")
-        self.returnToStats.setGeometry(QRect(50, 500, 150, 30))
-
-        self.show()
+        self.returnToStats.setGeometry(QRect(50, 540, 150, 30))
+        self.info = QLabel(MainWindow)
+        self.info.setObjectName(u"info")
+        self.info.setGeometry(QRect(68, 100, 681, 51))
+        self.startCalendar = QCalendarWidget(MainWindow)
+        self.startCalendar.setObjectName(u"startCalendar")
+        self.startCalendar.setGeometry(QRect(70, 200, 256, 192))
+        self.endCalendar = QCalendarWidget(MainWindow)
+        self.endCalendar.setObjectName(u"endCalendar")
+        self.endCalendar.setGeometry(QRect(470, 200, 256, 192))
+        self.startDate = QLabel(MainWindow)
+        self.startDate.setObjectName(u"startDate")
+        self.startDate.setGeometry(QRect(70, 180, 111, 16))
+        self.endDate = QLabel(MainWindow)
+        self.endDate.setObjectName(u"endDate")
+        self.endDate.setGeometry(QRect(470, 180, 111, 16))
+        self.date = QPushButton(MainWindow)
+        self.date.setObjectName(u"date")
+        self.date.setGeometry(QRect(50, 415, 150, 30))
+        palette = QPalette()
+        brush = QBrush(QColor(244, 255, 255, 179))
+        brush.setStyle(Qt.BrushStyle.SolidPattern)
+        palette.setBrush(QPalette.ColorGroup.Active, QPalette.ColorRole.Button, brush)
+        palette.setBrush(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Button, brush)
+        palette.setBrush(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Button, brush)
+        self.date.setPalette(palette)
+        self.timeSlept = QPushButton(MainWindow)
+        self.timeSlept.setObjectName(u"timeSlept")
+        self.timeSlept.setGeometry(QRect(325, 415, 150, 30))
+        palette1 = QPalette()
+        brush1 = QBrush(QColor(111, 119, 227, 179))
+        brush1.setStyle(Qt.BrushStyle.SolidPattern)
+        palette1.setBrush(QPalette.ColorGroup.Active, QPalette.ColorRole.Button, brush1)
+        palette1.setBrush(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Button, brush1)
+        palette1.setBrush(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Button, brush1)
+        self.timeSlept.setPalette(palette1)
+        self.timeWaken = QPushButton(MainWindow)
+        self.timeWaken.setObjectName(u"timeWaken")
+        self.timeWaken.setGeometry(QRect(600, 415, 150, 30))
+        palette2 = QPalette()
+        brush2 = QBrush(QColor(255, 182, 80, 179))
+        brush2.setStyle(Qt.BrushStyle.SolidPattern)
+        palette2.setBrush(QPalette.ColorGroup.Active, QPalette.ColorRole.Button, brush2)
+        palette2.setBrush(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Button, brush2)
+        palette2.setBrush(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Button, brush2)
+        self.timeWaken.setPalette(palette2)
+        self.sessionDuration = QPushButton(MainWindow)
+        self.sessionDuration.setObjectName(u"sessionDuration")
+        self.sessionDuration.setGeometry(QRect(50, 475, 150, 30))
+        palette3 = QPalette()
+        brush3 = QBrush(QColor(202, 255, 217, 179))
+        brush3.setStyle(Qt.BrushStyle.SolidPattern)
+        palette3.setBrush(QPalette.ColorGroup.Active, QPalette.ColorRole.Button, brush3)
+        palette3.setBrush(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Button, brush3)
+        palette3.setBrush(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Button, brush3)
+        self.sessionDuration.setPalette(palette3)
+        self.totalSleptToday = QPushButton(MainWindow)
+        self.totalSleptToday.setObjectName(u"totalSleptToday")
+        self.totalSleptToday.setGeometry(QRect(325, 475, 150, 30))
+        palette4 = QPalette()
+        brush4 = QBrush(QColor(255, 206, 206, 179))
+        brush4.setStyle(Qt.BrushStyle.SolidPattern)
+        palette4.setBrush(QPalette.ColorGroup.Active, QPalette.ColorRole.Button, brush4)
+        palette4.setBrush(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Button, brush4)
+        palette4.setBrush(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Button, brush4)
+        self.totalSleptToday.setPalette(palette4)
+        self.fatigueScore = QPushButton(MainWindow)
+        self.fatigueScore.setObjectName(u"fatigueScore")
+        self.fatigueScore.setGeometry(QRect(600, 475, 150, 30))
+        palette5 = QPalette()
+        brush5 = QBrush(QColor(171, 171, 171, 179))
+        brush5.setStyle(Qt.BrushStyle.SolidPattern)
+        palette5.setBrush(QPalette.ColorGroup.Active, QPalette.ColorRole.Button, brush5)
+        palette5.setBrush(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Button, brush5)
+        palette5.setBrush(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Button, brush5)
+        self.fatigueScore.setPalette(palette5)
 
         self.retranslateUi(MainWindow)
 
         QMetaObject.connectSlotsByName(MainWindow)
-        self.returnToStats.clicked.connect(self.return_to_stats)
 
+        self.graph_window = Graph_Window()
+    
     # setupUi
 
     def closeEvent(self, event):
-        global graph_window
-        self.super.closeEvent()
-        Exception(graph_window)
-        graph_window.close()
+        self.graph_window.close()
 
     def return_to_stats(self):
-        global widget, graph_window
+        global widget
         widget.setCurrentIndex(1)
-        graph_window.close()
+        self.graph_window.close()
 
     def retranslateUi(self, MainWindow):
-        MainWindow.setWindowTitle(QCoreApplication.translate("Dialog", u"Dialog", None))
-        self.title.setText(QCoreApplication.translate("Dialog", u"Advanced Stats", None))
-        self.returnToStats.setText(QCoreApplication.translate("Dialog", u"Back to Stats", None))
+        MainWindow.setWindowTitle(QCoreApplication.translate("MainWindow", u"Advanced Stats", None))
+        self.title.setText(QCoreApplication.translate("MainWindow", u"Advanced Stats", None))
+        self.returnToStats.setText(QCoreApplication.translate("MainWindow", u"Back to Stats", None))
+        self.info.setText(QCoreApplication.translate("MainWindow", u"The advanced stats allows you to see the data you have tracked over time\n"
+"You can toggle between the different settings to visualize different types of data and set a time frame", None))
+        self.startDate.setText(QCoreApplication.translate("MainWindow", u"Starting Date", None))
+        self.endDate.setText(QCoreApplication.translate("MainWindow", u"Ending Date", None))
+        self.date.setText(QCoreApplication.translate("MainWindow", u"Date", None))
+        self.timeSlept.setText(QCoreApplication.translate("MainWindow", u"Time Slept", None))
+        self.timeWaken.setText(QCoreApplication.translate("MainWindow", u"Time Woken Up", None))
+        self.sessionDuration.setText(QCoreApplication.translate("MainWindow", u"Session Duration", None))
+        self.totalSleptToday.setText(QCoreApplication.translate("MainWindow", u"Total Sleep Today", None))
+        self.fatigueScore.setText(QCoreApplication.translate("MainWindow", u"Fatigue Score", None))
     # retranslateUi
 
 # Updates the current time
