@@ -2,6 +2,8 @@
 import os
 import random
 from random import random
+import random
+from PySide6.QtCore import QTimer
 import sys
 import ctypes
 import pathlib
@@ -820,7 +822,7 @@ class Log_Window(QMainWindow):
                 Remove_Protection()
 
                 with open(filePathCSV, 'a', newline='') as csvfile:
-                    row = [currDateTime.date(), sleep_start_adjusted.time().toPython(), sleep_end_adjusted.time().toPython(), ((sleep_end - sleep_start).seconds // 3600) + (((sleep_end - sleep_start).seconds % 3600) // 60), minSlept + (hrSlept * 60), fatigueScore]
+                    row = [sleep_start.date(), sleep_start.time(), sleep_end.time(), ((sleep_end - sleep_start).seconds // 60), minSlept + (hrSlept * 60), fatigueScore]
                     fileDataCSV = csv.DictWriter(csvfile, fieldnames=row)
                     fileDataCSV.writeheader()
 
@@ -865,7 +867,7 @@ class Log_Window(QMainWindow):
                 Remove_Protection()
 
                 with open(filePathCSV, 'a', newline='') as csvfile:
-                    row = [currDateTime.date(), sleep_start_adjusted.time().toPython(), sleep_end_adjusted.time().toPython(), ((sleep_end - sleep_start).seconds // 3600) + (((sleep_end - sleep_start).seconds % 3600) // 60), minSlept + (hrSlept * 60), fatigueScore]
+                    row = [sleep_start.date(), sleep_start.time(), sleep_end.time(), ((sleep_end - sleep_start).seconds // 60), minSlept + (hrSlept * 60), fatigueScore]
                     fileDataCSV = csv.DictWriter(csvfile, fieldnames=row)
                     fileDataCSV.writeheader()
 
@@ -1149,6 +1151,7 @@ class Graph_Window(QMainWindow):
         self.setWindowTitle("Advanced Stats")
         self.setGeometry(200, 200, 800, 600)
         self.setupUi(self)
+        self.dataType = "Date"
 
     def setupUi(self, MainWindow):
         if not MainWindow.objectName():
@@ -1157,11 +1160,9 @@ class Graph_Window(QMainWindow):
         MainWindow.setMinimumSize(QSize(800, 600))
         MainWindow.setMaximumSize(QSize(800, 600))
 
-        # Create the maptlotlib FigureCanvas object,
-        # which defines a single set of axes as self.axes.
-        sc = MplCanvas(self, width=5, height=4, dpi=100)
-        sc.axes.plot([0,1,2,3,4], [10,1,20,3,40])
-        self.setCentralWidget(sc)
+        self.canvas = MplCanvas(self, width=5, height=4, dpi=100)
+        self.setCentralWidget(self.canvas)
+        self.draw_date()        
 
     # setupUi
     
@@ -1172,13 +1173,9 @@ class Graph_Window(QMainWindow):
     def return_to_stats(self):
         global widget
         widget.setCurrentIndex(1)
-        
-    def update_plot(self):
-        # Drop off the first y element, append a new one.
-        self.ydata = self.ydata[1:] + [random.randint(0, 10)]
-        self.canvas.axes.cla()  # Clear the canvas.
-        self.canvas.axes.plot(self.xdata, self.ydata, 'r')
-        # Trigger the canvas to update and redraw.
+
+    def draw_date(self):
+        self.canvas.axes.cla()
         self.canvas.draw()
 
     def retranslateUi(self, MainWindow):
@@ -1288,8 +1285,14 @@ class Advanced_Stats(QMainWindow):
         QMetaObject.connectSlotsByName(MainWindow)
 
         self.graph_window = Graph_Window()
+
+        self.date.clicked.connect(self.load_date)
+        self.returnToStats.clicked.connect(self.return_to_stats)
     
     # setupUi
+
+    def load_date(self):
+        self.graph_window.draw_date()
 
     def closeEvent(self, event):
         self.graph_window.close()
