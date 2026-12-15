@@ -1,13 +1,11 @@
 # Importing the necessary modules
 import os
-import random
-from random import random
-import random
-from PySide6.QtCore import QTimer
 import sys
 import ctypes
 import pathlib
 import csv
+import matplotlib
+import matplotlib.dates as mdates
 from matplotlib.backends.backend_qtagg import FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 from matplotlib.figure import Figure
@@ -45,8 +43,8 @@ from matplotlib.figure import Figure
 
 # File path and file data
 # The normal text file is simply to hold immediate data while the csv holds long term stuff
-filePath = str(pathlib.Path(__file__).parent.resolve()) + "/data.txt"
-filePathCSV = str(pathlib.Path(__file__).parent.resolve()) + "\\data_csv.csv"
+filePath = os.path.join(str(pathlib.Path(__file__).parent.resolve()), "data.txt")
+filePathCSV = os.path.join(str(pathlib.Path(__file__).parent.resolve()), "data_csv.csv")
 fileData = ""
 fileDataCSV = ""
 
@@ -569,12 +567,20 @@ class Stats_Window(QMainWindow):
             
             if index == 2:
                 
-                self.recSleep.setText(f"Recommended Sleep Time: {timeToSleep.hour + int(overrideOffsets[0] / 60)}:{int(overrideOffsets[0] % 60) + timeToSleep.minute:02d}")
-            
+                if int(overrideOffsets[0] % 60) + timeToSleep.minute >= 60:
+                    self.recSleep.setText(f"Recommended Sleep Time: {(timeToSleep.hour + int(overrideOffsets[0] / 60) + ((int(overrideOffsets[0] % 60) + timeToSleep.minute)//60)) % 24}:{(int(overrideOffsets[0] % 60) + timeToSleep.minute) % 60:02d}")            
+                
+                else:
+                    self.recSleep.setText(f"Recommended Sleep Time: {(timeToSleep.hour + int(overrideOffsets[0] / 60))}:{int(overrideOffsets[0] % 60) + timeToSleep.minute:02d}")
+                
             if index == 3:
                 
-                self.recWake.setText(f"Recommended Wake Time: {timeToWake.hour + int(overrideOffsets[1] / 60)}:{int(overrideOffsets[1] % 60) + timeToWake.minute:02d}")
-            
+                if int(overrideOffsets[1] % 60) + timeToWake.minute >= 60:
+                    self.recWake.setText(f"Recommended Wake Time: {(timeToWake.hour + int(overrideOffsets[1] / 60) + ((int(overrideOffsets[1] % 60) + timeToWake.minute)//60)) % 24}:{(int(overrideOffsets[1] % 60) + timeToWake.minute) % 60:02d}")
+                
+                else:
+                    self.recWake.setText(f"Recommended Wake Time: {(timeToWake.hour + int(overrideOffsets[1] / 60))}:{int(overrideOffsets[1] % 60) + timeToWake.minute:02d}")
+
             if index == 4:
                 
                 self.targetSleep.setText(f"Sleep target: {hrTarget}:{minTarget:02d}")
@@ -794,7 +800,7 @@ class Log_Window(QMainWindow):
             return
         
         elif (sleep_start_adjusted < lastSleptTime) or (sleep_end_adjusted < lastSleptTime):
-            self.notif.setText("Error: Sleep times cannot be before the last slept time. (Last slept: " + str(lastSleptTime.hour) + ":" + str(lastSleptTime.minute) + " " + str(lastSleptTime.month) + "/" + str(lastSleptTime.day) + "/" + str(lastSleptTime.year) + ")")
+            self.notif.setText("Error: Sleep times cannot be before the last slept time. (Last slept: " + str(lastSleptTime.hour) + ":" + str(f"{lastSleptTime.minute:02d}") + " " + str(lastSleptTime.month) + "/" + str(lastSleptTime.day) + "/" + str(lastSleptTime.year) + ")")
             self.notif.setStyleSheet("color: red;")
             return
         
@@ -830,6 +836,7 @@ class Log_Window(QMainWindow):
                 
                 Write_Data()
                 Load_Data()
+                stats_window.update_stats()
                 
             else:
 
@@ -878,6 +885,7 @@ class Log_Window(QMainWindow):
                 
                 Write_Data()
                 Load_Data()
+                stats_window.update_stats()
                     
     def back_to_main(self):
         global widget
@@ -1032,19 +1040,12 @@ class Override_Window(QMainWindow):
                     hrTarget += minTarget // 60
                     minTarget = minTarget % 60
                     Write_Data()
+                    Load_Data()
+                    stats_window.update_stats()
                 
             except:                
                 self.info.setText("Please enter a numerical value")
                 self.info.setStyleSheet("color: red;")
-            
-            if True:
-                pass
-            
-            else:
-                self.info.setText("Override set!")
-                self.info.setStyleSheet("color: green;")
-                overrideStartDate = datetime(startingShift.year(), startingShift.month(), startingShift.day())
-                overrideEndDate = datetime(endingShift.year(), endingShift.month(), endingShift.day())
     
     def return_home(self):
         global widget
@@ -1159,10 +1160,13 @@ class Graph_Window(QMainWindow):
 
         MainWindow.setMinimumSize(QSize(800, 600))
         MainWindow.setMaximumSize(QSize(800, 600))
+        
+        fig = Figure(figsize=(5, 4), dpi=100)
+        self.axes = fig.add_subplot(111)
 
         self.canvas = MplCanvas(self, width=5, height=4, dpi=100)
         self.setCentralWidget(self.canvas)
-        self.draw_date()        
+        self.draw_date()
 
     # setupUi
     
@@ -1173,9 +1177,213 @@ class Graph_Window(QMainWindow):
     def return_to_stats(self):
         global widget
         widget.setCurrentIndex(1)
-
+               
     def draw_date(self):
+            
         self.canvas.axes.cla()
+    
+        try:
+            
+            with open(filePathCSV, 'r') as csvfile:
+                
+                reader = csv.DictReader(csvfile)
+                dates = []
+                                
+                for row in reader:
+                    a = date(int(row["Date"].split("-")[0]), int(row["Date"].split("-")[1]), int(row["Date"].split("-")[2]))
+                    dates.append(a) # Debugging line to print the entire row
+                    
+                unique_dict = {}
+
+                for value in dates:
+                    if value in unique_dict:
+                        unique_dict[value] += 1
+                    else:
+                        unique_dict[value] = 1
+                
+                self.canvas.axes.bar(dates, [unique_dict[date] for date in dates])
+                self.canvas.axes.set_xlabel('Date')
+                self.canvas.axes.set_ylabel('Unique Dates')
+                self.canvas.axes.set_title('Date Distribution')
+        
+        except:
+            
+            pass
+        
+        self.canvas.draw()
+            
+    def draw_time_slept(self):
+            
+        self.canvas.axes.cla()
+    
+        try:
+            
+            with open(filePathCSV, 'r') as csvfile:
+                
+                reader = csv.DictReader(csvfile)
+                dates = []
+                slept_times = []
+                                
+                for row in reader:
+                    a = date(int(row["Date"].split("-")[0]), int(row["Date"].split("-")[1]), int(row["Date"].split("-")[2]))
+                    b = time(int(row["Time Slept"].split(":")[0]), int(row["Time Slept"].split(":")[1]), 0)
+                    b = matplotlib.dates.date2num(datetime.combine(date.min + timedelta(days=1), b))  # Convert time to a number for plotting
+                    
+                    dates.append(a)
+                    slept_times.append(b)      
+                
+                self.canvas.axes.scatter(dates, slept_times)
+                self.canvas.axes.yaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+                self.canvas.axes.set_xlabel('Date')
+                self.canvas.axes.set_ylabel('Time Slept')
+                self.canvas.axes.set_title('Time Slept Distribution')
+                self.canvas.axes.xaxis.set_major_locator(mdates.DayLocator())
+                self.canvas.axes.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
+                
+        except:
+            
+            pass
+        
+        self.canvas.draw()
+    
+    def draw_time_woken(self):
+            
+        self.canvas.axes.cla()
+    
+        try:
+            
+            with open(filePathCSV, 'r') as csvfile:
+                
+                reader = csv.DictReader(csvfile)
+                dates = []
+                                
+                for row in reader:
+                    print(row["Date"])
+                    a = date(int(row["Date"].split("-")[0]), int(row["Date"].split("-")[1]), int(row["Date"].split("-")[2]))
+                    dates.append(a) # Debugging line to print the entire row
+                    
+                unique_dict = {}
+
+                for value in dates:
+                    if value in unique_dict:
+                        unique_dict[value] += 1
+                    else:
+                        unique_dict[value] = 1
+                
+                self.canvas.axes.bar(dates, [unique_dict[date] for date in dates])
+                self.canvas.axes.set_xlabel('Date')
+                self.canvas.axes.set_ylabel('Unique Dates')
+                self.canvas.axes.set_title('Date Distribution')
+        
+        except:
+            
+            pass
+        
+        self.canvas.draw()
+
+    def draw_sessions(self):
+            
+        self.canvas.axes.cla()
+    
+        try:
+            
+            with open(filePathCSV, 'r') as csvfile:
+                
+                reader = csv.DictReader(csvfile)
+                dates = []
+                                
+                for row in reader:
+                    print(row["Date"])
+                    a = date(int(row["Date"].split("-")[0]), int(row["Date"].split("-")[1]), int(row["Date"].split("-")[2]))
+                    dates.append(a) # Debugging line to print the entire row
+                    
+                unique_dict = {}
+
+                for value in dates:
+                    if value in unique_dict:
+                        unique_dict[value] += 1
+                    else:
+                        unique_dict[value] = 1
+                
+                self.canvas.axes.bar(dates, [unique_dict[date] for date in dates])
+                self.canvas.axes.set_xlabel('Date')
+                self.canvas.axes.set_ylabel('Unique Dates')
+                self.canvas.axes.set_title('Date Distribution')
+        
+        except:
+            
+            pass
+        
+        self.canvas.draw()
+
+    def draw_total_sleep(self):
+            
+        self.canvas.axes.cla()
+    
+        try:
+            
+            with open(filePathCSV, 'r') as csvfile:
+                
+                reader = csv.DictReader(csvfile)
+                dates = []
+                                
+                for row in reader:
+                    print(row["Date"])
+                    a = date(int(row["Date"].split("-")[0]), int(row["Date"].split("-")[1]), int(row["Date"].split("-")[2]))
+                    dates.append(a) # Debugging line to print the entire row
+                    
+                unique_dict = {}
+
+                for value in dates:
+                    if value in unique_dict:
+                        unique_dict[value] += 1
+                    else:
+                        unique_dict[value] = 1
+                
+                self.canvas.axes.bar(dates, [unique_dict[date] for date in dates])
+                self.canvas.axes.set_xlabel('Date')
+                self.canvas.axes.set_ylabel('Unique Dates')
+                self.canvas.axes.set_title('Date Distribution')
+        
+        except:
+            
+            pass
+        
+        self.canvas.draw()
+
+    def draw_fatigue_score(self):
+            
+        self.canvas.axes.cla()
+    
+        try:
+            
+            with open(filePathCSV, 'r') as csvfile:
+                
+                reader = csv.DictReader(csvfile)
+                dates = []
+                                
+                for row in reader:
+                    print(row["Date"])
+                    a = date(int(row["Date"].split("-")[0]), int(row["Date"].split("-")[1]), int(row["Date"].split("-")[2]))
+                    dates.append(a) # Debugging line to print the entire row
+                    
+                unique_dict = {}
+
+                for value in dates:
+                    if value in unique_dict:
+                        unique_dict[value] += 1
+                    else:
+                        unique_dict[value] = 1
+                
+                self.canvas.axes.bar(dates, [unique_dict[date] for date in dates])
+                self.canvas.axes.set_xlabel('Date')
+                self.canvas.axes.set_ylabel('Unique Dates')
+                self.canvas.axes.set_title('Date Distribution')
+        
+        except:
+            
+            pass
+        
         self.canvas.draw()
 
     def retranslateUi(self, MainWindow):
@@ -1287,12 +1495,32 @@ class Advanced_Stats(QMainWindow):
         self.graph_window = Graph_Window()
 
         self.date.clicked.connect(self.load_date)
+        self.timeSlept.clicked.connect(self.load_slept)
+        self.timeWaken.clicked.connect(self.load_woken)
+        self.sessionDuration.clicked.connect(self.load_sessions)
+        self.totalSleptToday.clicked.connect(self.total_sleep)
+        self.fatigueScore.clicked.connect(self.load_fatigue)
         self.returnToStats.clicked.connect(self.return_to_stats)
     
     # setupUi
 
     def load_date(self):
         self.graph_window.draw_date()
+        
+    def load_slept(self):
+        self.graph_window.draw_time_slept()
+        
+    def load_woken(self):
+        self.graph_window.draw_time_woken()
+        
+    def total_sleep(self):
+        self.graph_window.draw_total_sleep()
+        
+    def load_sessions(self):
+        self.graph_window.draw_sessions()
+        
+    def load_fatigue(self):
+        self.graph_window.draw_fatigue_score()
 
     def closeEvent(self, event):
         self.graph_window.close()
